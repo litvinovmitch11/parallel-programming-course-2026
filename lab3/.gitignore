@@ -1,3 +1,6 @@
 data/schedule.bin
 student-java/out/
 student-cpp/out/
+student-cpp/build/
+student-cpp/venv/
+.vscode/
