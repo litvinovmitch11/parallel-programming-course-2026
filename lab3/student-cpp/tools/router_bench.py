@@ -250,15 +250,22 @@ def plot(output):
     save(fig, f"chunk-size-{query}.png")
 
     fig, axes = plt.subplots(1, 2, figsize=(11, 4), sharey=True, layout="constrained")
-    for axis, role, title in zip(axes, ("simplest", "fastest"), ("Статика при P", "Самая быстрая")):
+    for axis, role in zip(axes, ("simplest", "fastest")):
         series = [row for row in profiles if row["role"] == role]
         config = series[0]
-        title += f"\n{mode_names[config['mode']]}: {config['threads']} пот."
+        title = f"{mode_names[config['mode']]} · {config['threads']} пот."
         if int(config["chunk"]):
             title += f", порция {config['chunk']}"
-        axis.bar([int(row["worker"]) for row in series],
-                 [int(row["worker_elapsed_ns"]) / 1e6 for row in series])
-        axis.set(title=title, xlabel="Поток")
+        workers = [int(row["worker"]) for row in series]
+        times = [int(row["worker_elapsed_ns"]) / 1e6 for row in series]
+        longest = max(times)
+        total = int(config["elapsed_ns"]) / 1e6
+        active = sum(time > 0 for time in times)
+        axis.bar(workers, times, color=["tab:orange" if time == longest else "tab:blue" for time in times])
+        axis.axhline(longest, color="tab:orange", linestyle="--", alpha=0.7)
+        axis.set(title=f"{title}\nЗапрос {total:.1f} мс · самый долгий поток {longest:.1f} мс\n"
+                       f"Работали {active} из {len(workers)}",
+                 xlabel="Поток", xlim=(0.5, len(workers) + 0.5))
         axis.xaxis.set_major_locator(MaxNLocator(nbins=10, integer=True))
     axes[0].set_ylabel("Время работы, мс")
     fig.suptitle(f"{query} · работа потоков")
