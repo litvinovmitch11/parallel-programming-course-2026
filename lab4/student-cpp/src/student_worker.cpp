@@ -11,13 +11,20 @@ int partition(const std::string &cat, int parts) {
     return static_cast<int>(h % parts);
 }
 
-void map(const Chunk &chunk, int parts, [[maybe_unused]] int level, Broker &b) {
+void map(const Chunk &chunk, int parts, int level, Broker &b) {
+    std::unordered_map<std::string, std::int64_t> sums;
     for (const auto &row : chunk.rows) {
         auto f = split(row, ',');
         if (f[3] != "PAID")
             continue;
-        b.append(partition(f[1], parts), f[0], f[1], std::stoll(f[2]));
+        auto v = std::stoll(f[2]);
+        if (level == 1)
+            b.append(partition(f[1], parts), f[0], f[1], v);
+        else
+            sums[f[1]] += v;
     }
+    for (const auto &[cat, sum] : sums)
+        b.append(partition(cat, parts), chunk.id + ":" + cat, cat, sum);
     b.ack(chunk.tag);
 }
 
