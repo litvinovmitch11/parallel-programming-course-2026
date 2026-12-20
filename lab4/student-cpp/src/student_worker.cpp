@@ -1,5 +1,6 @@
 #include "broker.hpp"
 
+#include <charconv>
 #include <chrono>
 #include <thread>
 #include <unordered_map>
@@ -11,13 +12,32 @@ int partition(const std::string &cat, int parts) {
     return static_cast<int>(h % parts);
 }
 
+static bool parse(const std::vector<std::string> &f, std::int64_t &v) {
+    if (f.size() != 4)
+        return false;
+    for (int i = 0; i < 2; ++i) {
+        if (f[i].find_first_not_of(" \t\r\n\f\v") == std::string::npos)
+            return false;
+    }
+    const auto &s = f[2];
+    if (s.empty() || s.find_first_not_of("0123456789") != std::string::npos)
+        return false;
+    auto [p, ec] = std::from_chars(s.data(), s.data() + s.size(), v);
+    return ec == std::errc{} && p == s.data() + s.size() &&
+           (f[3] == "PAID" || f[3] == "PENDING" || f[3] == "CANCELLED");
+}
+
 void map(const Chunk &chunk, int parts, int level, Broker &b) {
     std::unordered_map<std::string, std::int64_t> sums;
     for (const auto &row : chunk.rows) {
         auto f = split(row, ',');
+        std::int64_t v;
+        if (!parse(f, v)) {
+            b.dlq(row);
+            continue;
+        }
         if (f[3] != "PAID")
             continue;
-        auto v = std::stoll(f[2]);
         if (level == 1)
             b.append(partition(f[1], parts), f[0], f[1], v);
         else
