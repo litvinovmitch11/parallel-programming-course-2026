@@ -4,6 +4,7 @@
 #include <chrono>
 #include <thread>
 #include <unordered_map>
+#include <unordered_set>
 
 int partition(const std::string &cat, int parts) {
     std::uint64_t h = 0;
@@ -48,8 +49,9 @@ void map(const Chunk &chunk, int parts, int level, Broker &b) {
     b.ack(chunk.tag);
 }
 
-void reduce(int p, [[maybe_unused]] int level, Broker &b) {
+void reduce(int p, int level, Broker &b) {
     std::unordered_map<std::string, std::int64_t> sums;
+    std::unordered_set<std::string> seen;
     int off = b.offset(p);
     while (true) {
         auto batch = b.read(p, off, 64);
@@ -60,7 +62,8 @@ void reduce(int p, [[maybe_unused]] int level, Broker &b) {
             continue;
         }
         for (const auto &r : batch.records) {
-            sums[r.category] += r.value;
+            if (level < 4 || seen.insert(r.key).second)
+                sums[r.category] += r.value;
             off = r.offset + 1;
         }
         b.commit(p, off);
