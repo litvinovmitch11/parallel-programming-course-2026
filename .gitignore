@@ -1,0 +1,3 @@
+venv/
+.clangd
+.vscode/

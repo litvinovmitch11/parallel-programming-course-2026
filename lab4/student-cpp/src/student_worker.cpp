@@ -2,6 +2,7 @@
 
 #include <charconv>
 #include <chrono>
+#include <limits>
 #include <thread>
 #include <unordered_map>
 #include <unordered_set>
@@ -28,9 +29,16 @@ static bool parse(const std::vector<std::string> &f, std::int64_t &v) {
            (f[3] == "PAID" || f[3] == "PENDING" || f[3] == "CANCELLED");
 }
 
+static void add(std::int64_t &sum, std::int64_t v) {
+    if (v > std::numeric_limits<std::int64_t>::max() - sum)
+        throw std::overflow_error("sum overflow");
+    sum += v;
+}
+
 void map(const Chunk &chunk, int parts, int level, Broker &b) {
     std::unordered_map<std::string, std::int64_t> sums;
-    for (const auto &row : chunk.rows) {
+    for (std::size_t i = 0; i < chunk.rows.size(); ++i) {
+        const auto &row = chunk.rows[i];
         auto f = split(row, ',');
         std::int64_t v;
         if (!parse(f, v)) {
@@ -40,9 +48,9 @@ void map(const Chunk &chunk, int parts, int level, Broker &b) {
         if (f[3] != "PAID")
             continue;
         if (level == 1)
-            b.append(partition(f[1], parts), f[0], f[1], v);
+            b.append(partition(f[1], parts), chunk.id + ":" + std::to_string(i), f[1], v);
         else
-            sums[f[1]] += v;
+            add(sums[f[1]], v);
     }
     for (const auto &[cat, sum] : sums)
         b.append(partition(cat, parts), chunk.id + ":" + cat, cat, sum);
@@ -63,7 +71,7 @@ void reduce(int p, int level, Broker &b) {
         }
         for (const auto &r : batch.records) {
             if (level < 4 || seen.insert(r.key).second)
-                sums[r.category] += r.value;
+                add(sums[r.category], r.value);
             off = r.offset + 1;
         }
         b.commit(p, off);
